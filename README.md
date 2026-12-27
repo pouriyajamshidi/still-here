@@ -8,7 +8,7 @@ This extension gets rid of the annoying YouTube and YouTube Music `Video paused.
 
 Three things, all running in the page itself:
 
-- **It answers the dialog.** The dialog is found by its shape rather than by its text or its CSS classes — on YouTube it is the only confirm dialog with no cancel button, and on YouTube Music it has an element of its own. YouTube renames its classes and translates its text regularly, so matching on either is what used to break this extension.
+- **It answers the dialog.** On YouTube Music the dialog has an element of its own. On YouTube it is found by the data behind it, which is the same in every language, so other dialogs are left alone. The text and the CSS classes are not used, because YouTube changes those often and that is what used to break this extension.
 - **It presses play again.** In a hidden tab YouTube does not continue the video by itself after the dialog is answered.
 - **It keeps the page from looking idle.** YouTube decides you left by looking at the page's visibility and at the time of your last mouse or keyboard activity, so both are kept fresh.
 

@@ -25,11 +25,14 @@ function isOpen(dialog) {
     return dialog.getClientRects().length > 0;
 }
 
-// The "Video paused. Continue watching?" dialog is the only confirm dialog on
-// YouTube that has no cancel button, so we recognize it by its shape instead
-// of by its text or its CSS classes: the text is translated and the classes
-// get renamed every few months.
+// YouTube uses the same element for all of its confirm dialogs. The data behind
+// ours says "ACKNOWLEDGE_YOUTHERE" and "PLAY_PLAYER" in every language. If that
+// data is ever gone, we go by shape: ours is the one without a cancel button.
 function isContinueWatchingDialog(dialog) {
+    if (dialog.data) {
+        return /YOU_?THERE|PLAY_PLAYER/i.test(JSON.stringify(dialog.data));
+    }
+
     const cancelButton = dialog.querySelector('#cancel-button');
 
     return cancelButton === null || getComputedStyle(cancelButton).display === 'none';
