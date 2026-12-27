@@ -93,6 +93,8 @@ function stayVisible() {
     }
 }
 
+// YouTube only starts its own activity tracking if window._lact is not set yet,
+// so do not call this right at the start.
 function stayActive() {
     window._lact = Date.now();
 }
@@ -121,7 +123,6 @@ function watchForDialog() {
 }
 
 stayVisible();
-stayActive();
 setInterval(stayActive, ACTIVITY_INTERVAL_MS);
 watchForDialog();
 // Embedded players get the same treatment, but only the main page says so.
