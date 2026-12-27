@@ -1,0 +1,67 @@
+# Run this by hand from the Actions tab before a release.
+# It checks that the store logins still work and publishes nothing.
+# The Edge key runs out every 72 days, so that is the one to watch.
+name: Check store logins
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+# This makes a step stop at the first error, also inside pipes.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  chrome:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - id: google
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/704501693087/locations/global/workloadIdentityPools/github/providers/still-here-repo
+          service_account: yt-still-here@extension-yt-still-here.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          create_credentials_file: false
+      - env:
+          TOKEN: ${{ steps.google.outputs.access_token }}
+          ITEM: publishers/${{ secrets.CHROME_PUBLISHER_ID }}/items/kjdcaefbacejlcipkbnanidfbnpdokkc
+        run: |
+          curl -sS --fail-with-body -H "Authorization: Bearer $TOKEN" "https://chromewebstore.googleapis.com/v2/$ITEM:fetchStatus"
+
+  firefox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          ISSUER: ${{ secrets.FIREFOX_ISSUER }}
+          SECRET: ${{ secrets.FIREFOX_SECRET }}
+        run: |
+          b64() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+          now=$(date +%s)
+          head=$(printf '{"alg":"HS256","typ":"JWT"}' | b64)
+          body=$(printf '{"iss":"%s","jti":"%s","iat":%s,"exp":%s}' "$ISSUER" "$(uuidgen)" "$now" "$((now + 60))" | b64)
+          sign=$(printf '%s.%s' "$head" "$body" | openssl dgst -sha256 -hmac "$SECRET" -binary | b64)
+          curl -sS --fail-with-body -o /dev/null -H "Authorization: JWT $head.$body.$sign" https://addons.mozilla.org/api/v5/accounts/profile/
+          echo "Firefox login works"
+
+  edge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+          API_KEY: ${{ secrets.EDGE_API_KEY }}
+          PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
+        # Asks about an upload that does not exist. "Not found" is fine, "not allowed" is not.
+        run: |
+          code=$(curl -sS -o answer.txt -w '%{http_code}' -H "Authorization: ApiKey $API_KEY" -H "X-ClientID: $CLIENT_ID" \
+            "https://api.addons.microsoftedge.microsoft.com/v1/products/$PRODUCT_ID/submissions/operations/00000000-0000-0000-0000-000000000000")
+          echo "Edge answered $code"
+          cat answer.txt
+          test "$code" != 401 && test "$code" != 403 && test "$code" -lt 500
