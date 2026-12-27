@@ -1,0 +1,122 @@
+# Push a tag like v4.2 to release that version.
+# Chrome (also used by Brave), Firefox and Edge get it from here.
+# Opera has no upload API, so take the zip from the GitHub release and upload it by hand.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+# This makes a step stop at the first error, also inside pipes.
+defaults:
+  run:
+    shell: bash
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag matches the manifest version
+        run: test "$GITHUB_REF_NAME" = "v$(jq -r .version manifest.json)"
+      - name: Make the zip
+        run: zip -r still-here.zip manifest.json stillHere.js icons/*.png
+      - name: Check the zip with Mozilla's tool
+        run: npx -y web-ext@10 lint --source-dir still-here.zip
+      - name: Make the GitHub release
+        run: gh release create "$GITHUB_REF_NAME" still-here.zip --generate-notes
+
+  chrome:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - id: google
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/704501693087/locations/global/workloadIdentityPools/github/providers/still-here-repo
+          service_account: yt-still-here@extension-yt-still-here.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          create_credentials_file: false
+      - name: Upload and publish
+        env:
+          TOKEN: ${{ steps.google.outputs.access_token }}
+          ITEM: publishers/${{ secrets.CHROME_PUBLISHER_ID }}/items/kjdcaefbacejlcipkbnanidfbnpdokkc
+        run: |
+          api=https://chromewebstore.googleapis.com
+          call() { curl -sS --fail-with-body -H "Authorization: Bearer $TOKEN" "$@"; }
+
+          gh release download "$GITHUB_REF_NAME" --pattern still-here.zip
+          call -X POST -T still-here.zip "$api/upload/v2/$ITEM:upload" | tee upload.json
+          state=$(jq -r .uploadState upload.json)
+
+          while [ "$state" = IN_PROGRESS ]; do
+            sleep 5
+            state=$(call "$api/v2/$ITEM:fetchStatus" | jq -r .lastAsyncUploadState)
+          done
+
+          echo "upload: $state"
+          test "$state" = SUCCEEDED
+          call -X POST "$api/v2/$ITEM:publish"
+
+  firefox:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Upload and publish
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.FIREFOX_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.FIREFOX_SECRET }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --pattern still-here.zip
+          unzip still-here.zip -d extension
+          npx -y web-ext@10 sign --channel listed --source-dir extension --approval-timeout 0
+
+  edge:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Upload and publish
+        env:
+          CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+          API_KEY: ${{ secrets.EDGE_API_KEY }}
+          PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
+        run: |
+          api=https://api.addons.microsoftedge.microsoft.com/v1/products/$PRODUCT_ID/submissions
+          call() { curl -sS --fail-with-body -H "Authorization: ApiKey $API_KEY" -H "X-ClientID: $CLIENT_ID" "$@"; }
+
+          # Edge answers with an operation id, which we ask about until it is done.
+          wait_for() {
+            id=$(grep -i '^location:' headers.txt | tr -d '\r' | sed 's|.*[ /]||')
+            status=InProgress
+
+            while [ "$status" = InProgress ]; do
+              sleep 5
+              call "$1/operations/$id" | tee status.json
+              status=$(jq -r .status status.json)
+            done
+
+            test "$status" = Succeeded
+          }
+
+          gh release download "$GITHUB_REF_NAME" --pattern still-here.zip
+          call -D headers.txt -X POST -H "Content-Type: application/zip" -T still-here.zip "$api/draft/package"
+          wait_for "$api/draft/package"
+          call -D headers.txt -X POST -H "Content-Type: text/plain" -d "Release $GITHUB_REF_NAME" "$api"
+          wait_for "$api"
