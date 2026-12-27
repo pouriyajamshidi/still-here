@@ -13,24 +13,32 @@ function log(message) {
     console.log(`${new Date().toLocaleString()}: [Still Here] - ${message}`);
 }
 
-function isVisible(element) {
-    return element !== null && element.getClientRects().length > 0;
+// Browsers do not draw hidden tabs, so there an open dialog has no size yet. We
+// ask YouTube's popup if it is open, and only look at the screen if it can't say.
+function isOpen(dialog) {
+    const popup = dialog.closest('tp-yt-paper-dialog');
+
+    if (typeof popup?.opened === 'boolean') {
+        return popup.opened;
+    }
+
+    return dialog.getClientRects().length > 0;
 }
 
 // The "Video paused. Continue watching?" dialog is the only confirm dialog on
 // YouTube that has no cancel button, so we recognize it by its shape instead
 // of by its text or its CSS classes: the text is translated and the classes
 // get renamed every few months.
+function isContinueWatchingDialog(dialog) {
+    const cancelButton = dialog.querySelector('#cancel-button');
+
+    return cancelButton === null || getComputedStyle(cancelButton).display === 'none';
+}
+
 function findYouTubeButton() {
     for (const dialog of document.querySelectorAll('yt-confirm-dialog-renderer')) {
-        if (!isVisible(dialog) || isVisible(dialog.querySelector('#cancel-button'))) {
-            continue;
-        }
-
-        const button = dialog.querySelector('#confirm-button button');
-
-        if (isVisible(button)) {
-            return button;
+        if (isOpen(dialog) && isContinueWatchingDialog(dialog)) {
+            return dialog.querySelector('#confirm-button button');
         }
     }
 
@@ -40,14 +48,18 @@ function findYouTubeButton() {
 // YouTube Music gives the dialog an element of its own, so finding it is easy.
 function findYouTubeMusicButton() {
     for (const dialog of document.querySelectorAll('ytmusic-you-there-renderer')) {
-        const button = dialog.querySelector('button');
-
-        if (isVisible(button)) {
-            return button;
+        if (isOpen(dialog)) {
+            return dialog.querySelector('button');
         }
     }
 
     return null;
+}
+
+// YouTube only plays on once the dialog is gone from the screen, which never
+// happens in a hidden tab. So we press play ourselves.
+function resumeVideo() {
+    document.querySelector('#movie_player')?.playVideo?.();
 }
 
 function dismissDialog() {
@@ -58,6 +70,7 @@ function dismissDialog() {
     }
 
     button.click();
+    resumeVideo();
     log('dismissed the "Continue watching?" dialog');
 }
 
