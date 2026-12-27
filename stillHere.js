@@ -80,8 +80,13 @@ function dismissDialog() {
 // YouTube decides that you left by looking at document.visibilityState and at
 // window._lact, the time of your last mouse or keyboard activity.
 function stayVisible() {
-    Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable: true });
-    Object.defineProperty(document, 'hidden', { get: () => false, configurable: true });
+    for (const name of ['visibilityState', 'webkitVisibilityState']) {
+        Object.defineProperty(document, name, { get: () => 'visible', configurable: true });
+    }
+
+    for (const name of ['hidden', 'webkitHidden']) {
+        Object.defineProperty(document, name, { get: () => false, configurable: true });
+    }
 
     for (const event of ['visibilitychange', 'webkitvisibilitychange']) {
         document.addEventListener(event, (e) => e.stopImmediatePropagation(), true);
