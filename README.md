@@ -16,7 +16,7 @@ Three things, all running in the page itself:
 
 - [Mozilla Firefox](https://addons.mozilla.org/en-US/firefox/addon/youtube-still-here/) — requires Firefox 140 or newer
 - [Microsoft Edge](https://microsoftedge.microsoft.com/addons/detail/youtube-still-here/pkfgkcldniiineoelnemkcieglbcikbk)
-- [Opera](https://addons.opera.com/en/extensions/details/youtube-still-here/)
+- [Opera](https://addons.opera.com/en/extensions/details/youtube-still-here/), or from the [Chrome Web Store](https://chromewebstore.google.com/detail/youtube-still-here/kjdcaefbacejlcipkbnanidfbnpdokkc?hl=en), which usually gets new versions sooner
 - [Google Chrome](https://chromewebstore.google.com/detail/youtube-still-here/kjdcaefbacejlcipkbnanidfbnpdokkc?hl=en)
 - [Brave](https://chromewebstore.google.com/detail/youtube-still-here/kjdcaefbacejlcipkbnanidfbnpdokkc?hl=en)
 
